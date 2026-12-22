@@ -1,4 +1,5 @@
 <resources>
+    <color name="lima">#C8F76B</color>
     <style name="Theme.Pasito" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#090C0B</item>

@@ -43,16 +43,29 @@ class ScreenTest {
         ui.onNodeWithText("00:40").assertIsDisplayed()
         ui.onNodeWithText("Iniciar entrenamiento").performScrollTo().performClick()
         capture("sesion")
+        ui.onNodeWithText("Empezar ya").performScrollTo().performClick()
         ui.onNodeWithText("Pausar").performScrollTo().performClick()
         ui.onNodeWithText("Reanudar").assertExists()
         ui.onNodeWithText("Saltar fase").performScrollTo().performClick()
         ui.onNodeWithText("Correr").assertExists()
         ui.onNodeWithText("Terminar sesión").performScrollTo().performClick()
+        ui.onNodeWithText("3").performClick()
+        capture("resultado")
         ui.onNodeWithText("Guardar sesión").performScrollTo().performClick()
         ui.waitUntil(10000) { ui.onAllNodesWithText("Historial").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("Historial").performClick()
-        ui.waitUntil(10000) { ui.onAllNodesWithText("PARCIAL").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(10000) { ui.onAllNodesWithText("SIN SESIONES").fetchSemanticsNodes().isEmpty() }
+        ui.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(hasText("PARCIAL"))
         ui.onNodeWithText("Ver plan").performScrollTo().performClick()
         ui.onNodeWithText("Plan previsto · 00:40").assertExists()
+        ui.onNodeWithText("Esfuerzo · 3 de 5").assertExists()
+        ui.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(0)
+        capture("historial")
+        ui.onNodeWithContentDescription("Calendario").performClick()
+        ui.onNodeWithText("Cerrar").performClick()
+        ui.onNodeWithText("Inicio").performClick()
+        ui.onNodeWithContentDescription("Ajustes").performClick()
+        ui.onNodeWithText("Exportar copia").assertIsDisplayed()
+        capture("ajustes")
     }
 }

@@ -10,7 +10,7 @@
     <application
         android:name=".Pasito"
         android:label="Pasito"
-        android:icon="@drawable/pasito"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/backup_rules"

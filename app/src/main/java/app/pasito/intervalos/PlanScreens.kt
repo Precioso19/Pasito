@@ -80,7 +80,12 @@ fun PlanSummary(plan: Plan) {
 private fun Plan.fields(): List<String> = arrayListOf("$warm", "$run", "$walk", "$blocks", "$cool")
 
 @Composable
-fun EditPlan(plan: Plan, hasSession: Boolean, save: (Plan) -> Unit) {
+fun EditPlan(app: Pasito, save: (Plan) -> Unit) {
+    val plan = app.prefs.plan
+    val hasSession = app.current != null
+    var selected by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var showLibrary by remember { mutableStateOf(false) }
     var fields by rememberSaveable(plan) { mutableStateOf(plan.fields()) }
     val labels = listOf("Calentar", "Correr", "Caminar", "Bloques", "Enfriar")
     val ranges = listOf(0..1800, 1..3600, 1..3600, 1..30, 0..1800)
@@ -88,6 +93,18 @@ fun EditPlan(plan: Plan, hasSession: Boolean, save: (Plan) -> Unit) {
     val valid = values.indices.all { values[it] in ranges[it] }
     val preview = if (valid) Plan(values[0], values[1], values[2], values[3], values[4]) else null
     ScrollPage {
+        OutlinedButton({ showLibrary = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("Elegir plan · Mis planes")
+        }
+        if (showLibrary) Library(app, { showLibrary = false }) {
+            selected = it.id
+            name = it.name
+            fields = it.plan.fields()
+            showLibrary = false
+        }
+        OutlinedTextField(name, { if (it.length <= 40) name = it }, Modifier.fillMaxWidth(),
+            singleLine = true, label = { Text("Nombre para guardar en Mis planes") },
+            supportingText = { Text(if (selected.isBlank()) "Opcional" else "Se actualizará este plan guardado") })
         if (hasSession) Text("Los cambios se aplicarán al próximo entrenamiento.", color = Lime)
         Text("Cada bloque incluye correr y caminar. Usa 0 para omitir el calentamiento o el enfriamiento.", color = Muted)
         for (i in fields.indices) {
@@ -129,11 +146,18 @@ fun EditPlan(plan: Plan, hasSession: Boolean, save: (Plan) -> Unit) {
             Timeline(preview)
             PlanSummary(preview)
         }
-        Action("Guardar plan", enabled = valid) { preview?.let(save) }
-        TextButton({ fields = Plan(5, 10, 5, 2, 5).fields() }, Modifier.fillMaxWidth()) {
+        Action("Guardar plan", enabled = valid && !app.transferring) {
+            if (preview != null) {
+                if (name.isNotBlank()) app.savePlan(SavedPlan(
+                    selected.ifBlank { java.util.UUID.randomUUID().toString() }, name.trim(), preview
+                ))
+                save(preview)
+            }
+        }
+        TextButton({ selected = ""; name = ""; fields = Plan(5, 10, 5, 2, 5).fields() }, Modifier.fillMaxWidth()) {
             Text("Cargar prueba de 40 segundos")
         }
-        TextButton({ fields = Plan().fields() }, Modifier.fillMaxWidth()) {
+        TextButton({ selected = ""; name = ""; fields = Plan().fields() }, Modifier.fillMaxWidth()) {
             Text("Restaurar plan de 35 min 30 s")
         }
     }
@@ -141,13 +165,33 @@ fun EditPlan(plan: Plan, hasSession: Boolean, save: (Plan) -> Unit) {
 
 @Composable
 fun Settings(app: Pasito) = ScrollPage {
+    BackupPanel(app)
     Tile {
         val prefs = app.prefs
         Setting("Avisos de voz", prefs.voice) { app.update(prefs.copy(voice = it)) }
         Text("Usa una voz en español instalada en Android. Revisa el volumen multimedia.", color = Muted)
+        if (prefs.voice) {
+            Setting("Avisos detallados", prefs.detailed) { app.update(prefs.copy(detailed = it)) }
+            Text("Anuncia duraciones, bloques y los últimos 30 segundos en fases de un minuto o más.", color = Muted)
+            Setting("Bajar música al hablar", prefs.duck) { app.update(prefs.copy(duck = it)) }
+        }
         HorizontalDivider()
+        Setting("Preparación de 5 s", prefs.countdown) { app.update(prefs.copy(countdown = it)) }
         Setting("Vibración", prefs.vibration) { app.update(prefs.copy(vibration = it)) }
         Text("Un pulso al empezar, reanudar y cambiar de fase.", color = Muted)
+    }
+    Tile {
+        Caption("OBJETIVO SEMANAL", Lime)
+        val n = app.prefs.weeklyGoal
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("$n " + if (n == 1) "sesión" else "sesiones", Modifier.weight(1f))
+            IconButton({ app.update(app.prefs.copy(weeklyGoal = n - 1)) }, enabled = n > 1) {
+                Icon(Icons.Default.KeyboardArrowDown, "Reducir objetivo")
+            }
+            IconButton({ app.update(app.prefs.copy(weeklyGoal = n + 1)) }, enabled = n < 7) {
+                Icon(Icons.Default.KeyboardArrowUp, "Aumentar objetivo")
+            }
+        }
     }
     Text("El plan y las sesiones se guardan en este dispositivo. No se requiere una cuenta ni acceso a Internet.", color = Muted)
 }

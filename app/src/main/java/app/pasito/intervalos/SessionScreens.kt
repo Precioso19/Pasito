@@ -1,5 +1,6 @@
 package app.pasito.intervalos
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,15 +27,26 @@ fun Active(app: Pasito, s: Session) {
     var discard by rememberSaveable { mutableStateOf(false) }
     ScrollPage {
         if (s.finished) {
+            var effort by rememberSaveable(s.id) { mutableIntStateOf(0) }
             Tile {
                 Caption(if (s.status == Status.Complete) "SESIÓN COMPLETA" else "SESIÓN PARCIAL", Lime)
                 Text(clock(s.elapsed), fontSize = 46.sp, fontWeight = FontWeight.Bold)
                 Text("Tiempo activo de ${clock(s.plan.total())} previstos.", color = Muted)
                 if (s.skipped) Text("El tiempo de las fases saltadas no se suma al total.", color = Muted)
+                if (s.runMs != null && s.walkMs != null)
+                    Text("Carrera ${timeMs(s.runMs)} · Caminata ${timeMs(s.walkMs)}", color = Mint)
                 HorizontalDivider()
-                PlanSummary(s.plan)
+                Text("¿Cómo te sentiste?", fontWeight = FontWeight.Bold)
+                Text(listOf("Esfuerzo opcional", "Muy suave", "Suave", "Moderado", "Intenso", "Muy intenso")[effort], color = Muted)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (level in 1..5) {
+                        FilterChip(selected = level == effort,
+                            onClick = { effort = if (effort == level) 0 else level },
+                            label = { Text("$level") })
+                    }
+                }
             }
-            Action("Guardar sesión", !app.saving) { app.resolve(true) }
+            Action("Guardar sesión", !app.saving) { app.resolve(true, effort.takeIf { it > 0 }) }
             TextButton({ discard = true }, Modifier.fillMaxWidth(), enabled = !app.saving) { Text("Descartar") }
             if (discard) AlertDialog(
                 onDismissRequest = { discard = false },
@@ -45,9 +57,9 @@ fun Active(app: Pasito, s: Session) {
             )
         } else {
             val step = s.step
-            val next = s.plan.steps().getOrNull(s.index + 1)
-            val color = step.phase.color
-            val block = if (step.block > 0) "BLOQUE ${step.block} DE ${s.plan.blocks}"
+            val next = s.plan.steps().getOrNull(if (s.preparing) 0 else s.index + 1)
+            val color by animateColorAsState(step.phase.color, label = "Fase")
+            val block = if (s.preparing) "ANTES DE EMPEZAR" else if (step.block > 0) "BLOQUE ${step.block} DE ${s.plan.blocks}"
                 else "FASE ${s.index + 1} DE ${s.plan.steps().size}"
             if (s.status == Status.Interrupted) Text(
                 "Sesión interrumpida. Puedes reanudar desde el último punto guardado.", color = Lime
@@ -58,7 +70,7 @@ fun Active(app: Pasito, s: Session) {
                     val width = 11.dp.toPx()
                     val stroke = Stroke(width = width, cap = StrokeCap.Round)
                     drawCircle(Panel, size.minDimension / 2 - width / 2, style = stroke)
-                    val fraction = 1f - s.inStep / (step.seconds * 1000f)
+                    val fraction = if (s.preparing) s.prepMs / 5000f else 1f - s.inStep / (step.seconds * 1000f)
                     drawArc(color, -90f, 360f * fraction, false,
                         topLeft = Offset(width / 2, width / 2),
                         size = Size(size.width - width, size.height - width), style = stroke)
@@ -89,7 +101,7 @@ fun Active(app: Pasito, s: Session) {
             if (s.running) Action("Pausar") { app.pause() }
             else Action("Reanudar", play = true) { app.startOrResume() }
             OutlinedButton({ app.skip() }, Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                shape = RoundedCornerShape(18.dp)) { Text("Saltar fase", fontSize = 17.sp) }
+                shape = RoundedCornerShape(18.dp)) { Text(if (s.preparing) "Empezar ya" else "Saltar fase", fontSize = 17.sp) }
             TextButton({ app.finish() }, Modifier.fillMaxWidth()) { Text("Terminar sesión", color = White) }
         }
     }
@@ -98,8 +110,9 @@ fun Active(app: Pasito, s: Session) {
 private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm", Locale("es"))
 
 @Composable
-fun History(records: List<Workout>) {
+fun History(records: List<Workout>, goal: Int) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+        item { WeekSummary(records, goal) }
         if (records.isEmpty()) item {
             Tile {
                 Caption("SIN SESIONES")
@@ -147,6 +160,9 @@ fun RecordCard(r: Workout) {
         }
         if (details) {
             HorizontalDivider()
+            r.effort?.let { Text("Esfuerzo · $it de 5") }
+            if (r.runMs != null && r.walkMs != null)
+                Text("Carrera ${timeMs(r.runMs)} · Caminata ${timeMs(r.walkMs)}", color = Mint)
             Text("Plan previsto · ${clock(r.plan.total())}")
             PlanSummary(r.plan)
         }

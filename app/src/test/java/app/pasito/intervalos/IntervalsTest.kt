@@ -82,4 +82,41 @@ class IntervalsTest {
         assertEquals(5000L, recovered.tick(41000).active)
         assertEquals(6000L, recovered.resume(100).tick(1100).active)
     }
+
+    @Test fun countdownDoesNotCountOrSkipRun() {
+        val ready = session.copy(prepMs = 5000)
+        assertEquals(0L, ready.tick(5999).active)
+        assertEquals(Phase.Run, ready.skip(2500).step.phase)
+        assertFalse(ready.skip(3000).skipped)
+        val end = ready.tick(18000)
+        assertEquals(6000L, end.runMs)
+        assertEquals(4000L, end.walkMs)
+        assertEquals(10000L, end.active)
+        val pause = ready.pause(2000)
+        assertEquals(4000L, pause.prepMs)
+        assertEquals(1L, pause.resume(3000).tick(7001).active)
+    }
+
+    @Test fun actualPhaseTotalsAfterSkip() {
+        val end = session.skip(2000).tick(20000)
+        assertEquals(4000L, end.runMs)
+        assertEquals(4000L, end.walkMs)
+        assertEquals(8000L, end.active)
+    }
+
+    @Test fun compareWeeksFromMonday() {
+        val monday = java.time.LocalDate.of(2026, 3, 2)
+        val workouts = listOf(-8L, -1L, 0L, 2L).map {
+            session.copy(started = monday.plusDays(it).atStartOfDay(java.time.ZoneId.systemDefault())
+                .toInstant().toEpochMilli()).tick(11000).record(true)
+        }
+        assertEquals(Week(2, 20000, 10000, 12000, 8000, false), weekly(workouts, monday.plusDays(3)))
+    }
+
+    @Test fun detailedSpeech() {
+        val s = session.copy(plan = Plan(warm = 0))
+        assertEquals("Bloque 1 de 3. Empieza a correr durante 7 minutos.", s.instruction(true))
+        assertEquals("Comienza a caminar durante un minuto y 30 segundos.", s.tick(421000).instruction(true))
+        assertEquals("Empieza a correr", s.instruction(false))
+    }
 }

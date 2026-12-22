@@ -3,6 +3,7 @@ package app.pasito.intervalos
 import java.util.Locale
 
 enum class Phase(val title: String, val cue: String) {
+    Ready("Prepárate", "Prepárate, comenzamos en cinco segundos"),
     Warm("Calentar", "Empieza a calentar"),
     Run("Correr", "Empieza a correr"),
     Walk("Caminar", "Comienza a caminar"),
@@ -51,33 +52,48 @@ data class Session(
     val inStep: Long = 0,
     val active: Long = 0,
     val skipped: Boolean = false,
-    val status: Status = Status.Running
+    val status: Status = Status.Running,
+    val prepMs: Long = 0,
+    val runMs: Long? = 0,
+    val walkMs: Long? = 0
 ) {
     val running get() = status == Status.Running
     val finished get() = status == Status.Complete || status == Status.Partial
-    val step get() = plan.steps()[index]
-    val remaining get() = step.seconds - (inStep / 1000).toInt()
+    val preparing get() = prepMs > 0
+    val step get() = if (preparing) Step(Phase.Ready, 5) else plan.steps()[index]
+    val remaining get() = if (preparing) ((prepMs + 999) / 1000).toInt() else step.seconds - (inStep / 1000).toInt()
     val elapsed get() = (active / 1000).toInt()
 
     fun tick(now: Long): Session {
         if (!running || now <= anchor) return this
         val steps = plan.steps()
         var delta = now - anchor
+        if (delta < prepMs) return copy(anchor = now, prepMs = prepMs - delta)
+        delta -= prepMs
         var i = index
         var position = inStep
         var total = active
+        var run = runMs
+        var walk = walkMs
+        var result = status
         while (true) {
-            val left = steps[i].seconds * 1000L - position
-            if (delta < left) return copy(anchor = now, index = i, inStep = position + delta, active = total + delta)
-            total += left
-            delta -= left
-            if (i == steps.lastIndex) return copy(
-                anchor = now, index = i, inStep = position + left, active = total,
-                status = if (skipped) Status.Partial else Status.Complete
-            )
+            val length = steps[i].seconds * 1000L
+            val spent = minOf(delta, length - position)
+            if (steps[i].phase == Phase.Run) run = run?.plus(spent)
+            if (steps[i].phase == Phase.Walk) walk = walk?.plus(spent)
+            position += spent
+            total += spent
+            delta -= spent
+            if (position < length) break
+            if (i == steps.lastIndex) {
+                result = if (skipped) Status.Partial else Status.Complete
+                break
+            }
             i++
             position = 0
         }
+        return copy(anchor = now, index = i, inStep = position, active = total, status = result,
+            prepMs = 0, runMs = run, walkMs = walk)
     }
 
     fun pause(now: Long) = tick(now).let { if (it.running) it.copy(status = Status.Paused) else it }
@@ -89,6 +105,7 @@ data class Session(
         val current = tick(now)
         // Si la fase cambió mientras se tocaba el botón, conservar la nueva.
         if (current.finished || current.index != index) return current
+        if (preparing) return current.copy(prepMs = 0)
         if (index == plan.steps().lastIndex) return current.finish(now)
         return current.copy(index = index + 1, inStep = 0, skipped = true)
     }

@@ -32,6 +32,7 @@ val Muted = Color(0xFFA6B4A9)
 val Lime = Color(0xFFC8F76B)
 val Mint = Color(0xFF70D7C3)
 val Phase.color get() = when (this) {
+    Phase.Ready -> Mint
     Phase.Warm -> Color(0xFFEFBA72)
     Phase.Run -> Lime
     Phase.Walk -> Mint
@@ -142,11 +143,11 @@ class MainActivity : ComponentActivity() {
                         Page.Home -> Home(app.prefs.plan, s, records.firstOrNull(),
                             edit = { page = Page.Edit }, history = { page = Page.History },
                             open = { if (s == null) start() else page = Page.Active })
-                        Page.Edit -> EditPlan(app.prefs.plan, s != null) {
+                        Page.Edit -> EditPlan(app) {
                             app.update(app.prefs.copy(plan = it))
                             goHome()
                         }
-                        Page.History -> History(records)
+                        Page.History -> History(records, app.prefs.weeklyGoal)
                         Page.Settings -> Settings(app)
                         Page.Active -> if (s != null) Active(app, s)
                     }
