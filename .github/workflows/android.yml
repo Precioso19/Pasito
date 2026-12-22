@@ -1,0 +1,94 @@
+name: Pasito Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Probar y compilar
+        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'pull_request'
+        with:
+          name: Pasito-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: sin-firmar
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  firmar:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: android
+    environment: firma-apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: sin-firmar
+      - name: Comprobar APK y alinear
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          apk=app-release-unsigned.apk
+          package=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
+          [[ "$package" == "package: name='app.pasito.intervalos'"* ]]
+          version=$(echo "$package" | cut -d "'" -f 6)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          "$tools/zipalign" -f -P 16 4 "$apk" aligned.apk
+          echo "TOOLS=$tools" >> "$GITHUB_ENV"
+          echo "NAME=Pasito-$version" >> "$GITHUB_ENV"
+      - name: Firmar con el certificado pasito
+        env:
+          STORE: ${{ secrets.PASITO_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.PASITO_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${STORE:?Falta PASITO_KEYSTORE_BASE64}" "${PASSWORD:?Falta PASITO_KEYSTORE_PASSWORD}"
+          key=$(mktemp "$RUNNER_TEMP/pasito.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 --decode > "$key"
+          unset STORE
+          "$TOOLS/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias pasito \
+            --ks-pass env:PASSWORD --key-pass env:PASSWORD --out "$NAME.apk" aligned.apk
+      - name: Verificar la firma y publicar la huella pública
+        run: |
+          set -euo pipefail
+          "$TOOLS/zipalign" -c -P 16 4 "$NAME.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$NAME.apk" | tee certificado.txt
+          sha256sum "$NAME.apk" > "$NAME.sha256"
+          cat certificado.txt "$NAME.sha256" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            Pasito-*.apk
+            Pasito-*.sha256
+            certificado.txt
+          if-no-files-found: error
+          retention-days: 90
