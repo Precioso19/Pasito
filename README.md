@@ -2,9 +2,9 @@
 
 Entrenamientos por intervalos para Android 8 o posterior. Alterna carrera y caminata con avisos en español, vibración opcional e historial en el dispositivo. No requiere cuenta, GPS ni conexión durante el entrenamiento.
 
-## Instalar Pasito 0.2.0 desde el teléfono
+## Instalar Pasito 0.2.1 desde el teléfono
 
-Con una sesión iniciada en GitHub, abre [Pasito Android en Actions](https://github.com/Precioso19/Pasito/actions/workflows/android.yml). Elige una ejecución verde de **main** que haya completado el trabajo **firmar**. En **Artifacts**, descarga **Pasito-0.2.0**, extrae el ZIP en Mis archivos y abre **Pasito-0.2.0.apk**. Si Android solicita permiso para instalar desde Mis archivos, puedes revocarlo al terminar. El artefacto dura hasta 90 días. El archivo `sin-firmar` solo sirve para el trabajo de firma.
+Con una sesión iniciada en GitHub, abre [Pasito Android en Actions](https://github.com/Precioso19/Pasito/actions/workflows/android.yml). Elige una ejecución verde de **main** que haya completado el trabajo **firmar**. En **Artifacts**, descarga **Pasito-0.2.1**, extrae el ZIP en Mis archivos y abre **Pasito-0.2.1.apk**. Si Android solicita permiso para instalar desde Mis archivos, puedes revocarlo al terminar. El artefacto dura hasta 90 días. El archivo `sin-firmar` solo sirve para el trabajo de firma.
 
 Si ya tienes una versión firmada con el mismo certificado, abre la nueva para actualizarla sin desinstalar. Si Android avisa de un conflicto, detente y comprueba la firma antes de borrar datos.
 
@@ -15,7 +15,14 @@ Si ya tienes una versión firmada con el mismo certificado, abre la nueva para a
 3. Solo tras verificar la copia y disponer del APK firmado, desinstala la aplicación de prueba. Android borra los datos internos en este paso. Instala la versión firmada e importa el JSON desde **Ajustes → Importar copia**. Confirma el historial y el plan.
 4. El JSON incluye preferencias, plan activo, planes guardados y sesiones finalizadas guardadas. No se cifra. Al importar se mantienen los registros existentes con el mismo identificador y se sustituyen las preferencias y el plan activo. Límite de 4 MiB.
 
-## Novedades
+## Diseño de la 0.2.1
+
+- **Inicio** muestra el nombre y la duración del plan, la secuencia por colores y el progreso semanal. Toca la tarjeta de la semana para consultar el historial o el lápiz para editar el plan.
+- **Sesión** muestra el bloque, el tiempo restante y la siguiente fase. El arco disminuye al avanzar la fase. Cada fase tiene texto, icono y degradado propio. La pantalla deja de recibir pulsos del temporizador al salir del primer plano, mientras el servicio sigue dando los avisos.
+- La actualización desde la 0.2.0 conserva los registros, las preferencias y los planes. Si varios planes antiguos tenían los mismos tiempos, vuelve a seleccionar el que quieras por nombre. Las copias anteriores siguen siendo compatibles.
+- La tipografía [Outfit](https://github.com/Outfitio/Outfit-Fonts) se incluye en la aplicación con su [licencia SIL OFL](app/src/main/assets/Outfit-OFL.txt).
+
+## Funciones
 
 - **Plan → Elegir plan · Mis planes** incluye cuatro planes iniciales. Escribe un nombre antes de guardar. Elige un plan guardado para editarlo, pulsa + para duplicarlo o usa la papelera para eliminarlo.
 - **Ajustes** permite configurar cinco segundos de preparación, avisos de voz básicos o detallados, atenuación de música, vibración y un objetivo de una a siete sesiones semanales. La música depende del comportamiento del reproductor.

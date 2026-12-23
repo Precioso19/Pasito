@@ -5,18 +5,27 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import java.time.LocalDate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 
 @Composable
-fun Home(plan: Plan, s: Session?, last: Workout?, edit: () -> Unit, history: () -> Unit, open: () -> Unit) {
+fun Home(prefs: Preferences, selected: SavedPlan?, s: Session?, records: List<Workout>,
+         edit: () -> Unit, history: () -> Unit, open: () -> Unit) {
+    val plan = prefs.plan
+    val today = LocalDate.now()
+    val count = remember(records, today) { weekly(records, today).sessions }
     ScrollPage {
         if (s != null) {
             Tile {
@@ -31,48 +40,70 @@ fun Home(plan: Plan, s: Session?, last: Workout?, edit: () -> Unit, history: () 
             }
         }
         Tile {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Caption(if (s == null) "TU ENTRENAMIENTO" else "PRÓXIMO PLAN", Lime)
-                    Text(clock(plan.total()), fontSize = if (plan.total() < 3600) 54.sp else 39.sp,
-                        fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp)
+            if (s != null) Caption("PRÓXIMO PLAN", Lime)
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(planTitle(plan, selected), Modifier.weight(1f),
+                        fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    IconButton(edit) { Icon(Icons.Default.Edit, "Editar plan", tint = Muted) }
                 }
-                FilledTonalIconButton(edit) { Icon(Icons.Default.Edit, "Editar plan") }
+                val digits = if (plan.total() < 3600) 64 else 43
+                Text(clock(plan.total()), fontSize = digits.sp, lineHeight = digits.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, maxLines = 1)
             }
             Timeline(plan)
             PlanSummary(plan)
         }
         if (s == null) Action("Iniciar entrenamiento", play = true, click = open)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Última sesión", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            TextButton(history) { Text("Ver historial") }
+        Tile(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClickLabel = "Ver historial", onClick = history)) {
+            Column {
+                Text("Esta semana", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Text(goalLabel(count, prefs.weeklyGoal), color = Muted, fontSize = 17.sp)
+            }
+            GoalSegments(count, prefs.weeklyGoal)
         }
-        if (last == null) Text("Cuando guardes tu primera sesión, aparecerá aquí.", color = Muted)
-        else RecordCard(last)
+    }
+}
+
+fun goalLabel(count: Int, goal: Int) = "$count de $goal " + if (goal == 1) "sesión" else "sesiones"
+
+@Composable
+fun GoalSegments(count: Int, goal: Int) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        repeat(goal) { n ->
+            Box(Modifier.weight(1f).height(10.dp)
+                .background(if (n < count) Lime else Color(0xFF39463F), CircleShape))
+        }
     }
 }
 
 @Composable
 fun Timeline(plan: Plan) {
-    Row(Modifier.fillMaxWidth().height(12.dp).padding(vertical = 1.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        for (step in plan.steps()) {
-            Box(Modifier.weight(step.seconds.toFloat()).fillMaxHeight()
-                .background(step.phase.color, RoundedCornerShape(4.dp)))
+    val steps = plan.steps()
+    Row(Modifier.fillMaxWidth().height(13.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (steps.size > 24) 1.dp else 3.dp)) {
+        // El ancho mínimo permite distinguir también los intervalos muy cortos.
+        for (step in steps) {
+            val weight = step.seconds.toFloat() / plan.total() + 0.5f / steps.size
+            Box(Modifier.weight(weight).fillMaxHeight().background(step.phase.color, CircleShape))
         }
     }
 }
 
 @Composable
 fun PlanSummary(plan: Plan) {
-    for (step in plan.steps().filter { it.block <= 1 }) {
-        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).background(step.phase.color, CircleShape))
-            Spacer(Modifier.width(12.dp))
-            Text(step.phase.title, Modifier.weight(1f), fontSize = 17.sp)
-            if (step.block > 0) Text("${plan.blocks} ×  ", color = Muted)
-            Text(clock(step.seconds), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+    Column {
+        for ((i, step) in plan.steps().filter { it.block <= 1 }.withIndex()) {
+            if (i > 0) HorizontalDivider(color = Muted.copy(alpha = .16f))
+            Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp).background(step.phase.color, CircleShape))
+                Spacer(Modifier.width(10.dp))
+                Text(step.phase.title, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                val repeat = if (step.block > 0) "${plan.blocks} × " else ""
+                Text(repeat + clock(step.seconds), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            }
         }
     }
 }
@@ -80,11 +111,11 @@ fun PlanSummary(plan: Plan) {
 private fun Plan.fields(): List<String> = arrayListOf("$warm", "$run", "$walk", "$blocks", "$cool")
 
 @Composable
-fun EditPlan(app: Pasito, save: (Plan) -> Unit) {
+fun EditPlan(app: Pasito, active: SavedPlan?, save: (Plan, String?) -> Unit) {
     val plan = app.prefs.plan
     val hasSession = app.current != null
-    var selected by rememberSaveable { mutableStateOf("") }
-    var name by rememberSaveable { mutableStateOf("") }
+    var selected by rememberSaveable(active?.id) { mutableStateOf(active?.id.orEmpty()) }
+    var name by rememberSaveable(active?.id) { mutableStateOf(active?.name.orEmpty()) }
     var showLibrary by remember { mutableStateOf(false) }
     var fields by rememberSaveable(plan) { mutableStateOf(plan.fields()) }
     val labels = listOf("Calentar", "Correr", "Caminar", "Bloques", "Enfriar")
@@ -93,8 +124,10 @@ fun EditPlan(app: Pasito, save: (Plan) -> Unit) {
     val valid = values.indices.all { values[it] in ranges[it] }
     val preview = if (valid) Plan(values[0], values[1], values[2], values[3], values[4]) else null
     ScrollPage {
-        OutlinedButton({ showLibrary = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text("Elegir plan · Mis planes")
+        OutlinedButton({ showLibrary = true }, Modifier.fillMaxWidth().heightIn(min = 54.dp), border = BorderStroke(1.dp, Lime)) {
+            Icon(Icons.AutoMirrored.Filled.List, null)
+            Spacer(Modifier.width(10.dp))
+            Text("Elegir plan · Mis planes", fontSize = 16.sp)
         }
         if (showLibrary) Library(app, { showLibrary = false }) {
             selected = it.id
@@ -103,40 +136,42 @@ fun EditPlan(app: Pasito, save: (Plan) -> Unit) {
             showLibrary = false
         }
         OutlinedTextField(name, { if (it.length <= 40) name = it }, Modifier.fillMaxWidth(),
-            singleLine = true, label = { Text("Nombre para guardar en Mis planes") },
+            singleLine = true, shape = RoundedCornerShape(16.dp), label = { Text("Nombre del plan") },
             supportingText = { Text(if (selected.isBlank()) "Opcional" else "Se actualizará este plan guardado") })
         if (hasSession) Text("Los cambios se aplicarán al próximo entrenamiento.", color = Lime)
         Text("Cada bloque incluye correr y caminar. Usa 0 para omitir el calentamiento o el enfriamiento.", color = Muted)
-        for (i in fields.indices) {
-            val blocks = i == 3
-            val range = ranges[i]
-            val n = values[i]
-            val unit = if (blocks) "" else " s"
-            val label = labels[i]
-            fun change(text: String) {
-                if (text.length <= 4 && text.all(Char::isDigit))
-                    fields = ArrayList(fields).apply { set(i, text) }
-            }
-            Column {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(fields[i], ::change, Modifier.weight(1f),
-                        singleLine = true, label = { Text(label) },
-                        suffix = { Text(unit) }, isError = n !in range,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(16.dp))
-                    for (sign in listOf(-1, 1)) {
-                        val delta = sign * if (blocks) 1 else 30
-                        IconButton(onClick = { change((n + delta).coerceIn(range).toString()) },
-                            modifier = Modifier.semantics {
-                                contentDescription = "$label, " +
-                                    (if (sign < 0) "restar " else "sumar ") +
-                                    (if (blocks) "un bloque" else "30 segundos")
-                            }) { Text(if (sign < 0) "−" else "+", fontSize = 24.sp, color = Lime) }
-                    }
+        Tile {
+            for (i in fields.indices) {
+                val blocks = i == 3
+                val range = ranges[i]
+                val n = values[i]
+                val unit = if (blocks) "" else " s"
+                val label = labels[i]
+                fun change(text: String) {
+                    if (text.length <= 4 && text.all(Char::isDigit))
+                        fields = ArrayList(fields).apply { set(i, text) }
                 }
-                when {
-                    n !in range -> Text("Introduce de ${range.first} a ${range.last}$unit", color = MaterialTheme.colorScheme.error)
-                    !blocks -> Text(if (n == 0) "Omitir" else clock(n), color = Muted, fontSize = 13.sp)
+                Column {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(fields[i], ::change, Modifier.weight(1f),
+                            singleLine = true, label = { Text(label) },
+                            suffix = { Text(unit) }, isError = n !in range,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(16.dp))
+                        for (sign in listOf(-1, 1)) {
+                            val delta = sign * if (blocks) 1 else 30
+                            IconButton(onClick = { change((n + delta).coerceIn(range).toString()) },
+                                modifier = Modifier.semantics {
+                                    contentDescription = "$label, " +
+                                        (if (sign < 0) "restar " else "sumar ") +
+                                        (if (blocks) "un bloque" else "30 segundos")
+                                }) { Text(if (sign < 0) "−" else "+", fontSize = 24.sp, color = Lime) }
+                        }
+                    }
+                    when {
+                        n !in range -> Text("Introduce de ${range.first} a ${range.last}$unit", color = MaterialTheme.colorScheme.error)
+                        !blocks -> Text(if (n == 0) "Omitir" else clock(n), color = Muted, fontSize = 13.sp)
+                    }
                 }
             }
         }
@@ -148,10 +183,9 @@ fun EditPlan(app: Pasito, save: (Plan) -> Unit) {
         }
         Action("Guardar plan", enabled = valid && !app.transferring) {
             if (preview != null) {
-                if (name.isNotBlank()) app.savePlan(SavedPlan(
-                    selected.ifBlank { java.util.UUID.randomUUID().toString() }, name.trim(), preview
-                ))
-                save(preview)
+                val id = if (name.isBlank()) null else selected.ifBlank { java.util.UUID.randomUUID().toString() }
+                if (id != null) app.savePlan(SavedPlan(id, name.trim(), preview))
+                save(preview, id)
             }
         }
         TextButton({ selected = ""; name = ""; fields = Plan(5, 10, 5, 2, 5).fields() }, Modifier.fillMaxWidth()) {
@@ -167,16 +201,19 @@ fun EditPlan(app: Pasito, save: (Plan) -> Unit) {
 fun Settings(app: Pasito) = ScrollPage {
     BackupPanel(app)
     Tile {
+        Caption("ENTRENAMIENTO", Lime)
         val prefs = app.prefs
         Setting("Avisos de voz", prefs.voice) { app.update(prefs.copy(voice = it)) }
         Text("Usa una voz en español instalada en Android. Revisa el volumen multimedia.", color = Muted)
         if (prefs.voice) {
+            HorizontalDivider()
             Setting("Avisos detallados", prefs.detailed) { app.update(prefs.copy(detailed = it)) }
             Text("Anuncia duraciones, bloques y los últimos 30 segundos en fases de un minuto o más.", color = Muted)
             Setting("Bajar música al hablar", prefs.duck) { app.update(prefs.copy(duck = it)) }
         }
         HorizontalDivider()
         Setting("Preparación de 5 s", prefs.countdown) { app.update(prefs.copy(countdown = it)) }
+        HorizontalDivider()
         Setting("Vibración", prefs.vibration) { app.update(prefs.copy(vibration = it)) }
         Text("Un pulso al empezar, reanudar y cambiar de fase.", color = Muted)
     }
@@ -199,7 +236,7 @@ fun Settings(app: Pasito) = ScrollPage {
 @Composable
 private fun Setting(label: String, value: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), fontSize = 18.sp)
+        Text(label, Modifier.weight(1f).padding(end = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Switch(value, change, Modifier.semantics { contentDescription = label })
     }
 }

@@ -103,3 +103,13 @@ fun BackupPanel(app: Pasito) {
             confirmButton = { TextButton({ app.backupResult = null }) { Text("Entendido") } })
     }
 }
+
+// Antes de la 0.2.1 solo se guardaban las duraciones del plan en uso.
+fun Preferences.selection(plans: List<SavedPlan>): SavedPlan? {
+    val matches = plans.filter { it.plan == plan }
+    return if (activePlanId != null) matches.find { it.id == activePlanId } else matches.singleOrNull()
+}
+
+fun planTitle(plan: Plan, selected: SavedPlan?) = selected?.name
+    ?: presets.find { it.second == plan }?.first
+    ?: if (plan == Plan(5, 10, 5, 2, 5)) "Prueba de 40 segundos" else "Mi entrenamiento"

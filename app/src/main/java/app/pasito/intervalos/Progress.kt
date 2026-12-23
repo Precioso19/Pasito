@@ -42,19 +42,18 @@ fun WeekSummary(records: List<Workout>, goal: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Caption("ESTA SEMANA", Lime)
-                Text("${week.sessions} de $goal sesiones", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(goalLabel(week.sessions, goal), fontSize = 21.sp, fontWeight = FontWeight.Bold)
             }
             IconButton({ calendar = true }) { Icon(Icons.Default.DateRange, "Calendario", tint = Lime) }
         }
-        LinearProgressIndicator(progress = { (week.sessions.toFloat() / goal).coerceAtMost(1f) },
-            modifier = Modifier.fillMaxWidth())
+        GoalSegments(week.sessions, goal)
         Text("Activo · ${timeMs(week.active)}")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Correr\n${timeMs(week.run)}", color = Lime)
             Text("Caminar\n${timeMs(week.walk)}", color = Mint)
         }
         if (week.missing) Text("El desglose excluye sesiones antiguas sin datos por fase.", color = Muted)
-        val delta = week.active - week.previous
+        val delta = (week.active / 1000 - week.previous / 1000) * 1000
         val change = when {
             delta > 0 -> "más"
             delta < 0 -> "menos"

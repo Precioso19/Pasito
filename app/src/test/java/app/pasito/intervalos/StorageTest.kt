@@ -67,7 +67,7 @@ class StorageTest {
             old.version = 1
         }
         val upgraded = Room.databaseBuilder(context, LocalDatabase::class.java, file)
-            .addMigrations(upgradeFromOne).build()
+            .addMigrations(upgradeFromOne, upgradeFromTwo).build()
         try {
             val source = upgraded.journal()
             val prefs = source.preferences()!!
@@ -90,7 +90,7 @@ class StorageTest {
     @Test fun restoreTwiceKeepsOneCopy() = runBlocking {
         val plan = SavedPlan("abc", "Miércoles", s.plan)
         val w = s.finish(9999).record(true).copy(effort = 3)
-        val data = Backup(Preferences(weeklyGoal = 5), listOf(plan), listOf(w))
+        val data = Backup(Preferences(weeklyGoal = 5, activePlanId = plan.id), listOf(plan), listOf(w))
         repeat(2) { dao.restore(Backup.decode(data.encode())) }
         assertEquals(data, Backup(dao.preferences()!!, dao.plans().first(), dao.history().first()))
         assertThrows(IllegalArgumentException::class.java) {
@@ -99,5 +99,43 @@ class StorageTest {
         dao.remove(plan)
         assertTrue(dao.plans().first().isEmpty())
         assertEquals(listOf(w), dao.history().first())
+    }
+
+    @Test fun upgradeFrom020PreservesSelectedDurationsAndSavedPlans() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val file = "version2.db"
+        context.openOrCreateDatabase(file, 0, null).use { old ->
+            val intervals = """warm INTEGER NOT NULL, run INTEGER NOT NULL, walk INTEGER NOT NULL,
+                blocks INTEGER NOT NULL, cool INTEGER NOT NULL"""
+            old.execSQL("""CREATE TABLE Preferences (`key` INTEGER NOT NULL PRIMARY KEY, voice INTEGER NOT NULL,
+                vibration INTEGER NOT NULL, countdown INTEGER NOT NULL, detailed INTEGER NOT NULL,
+                duck INTEGER NOT NULL, weeklyGoal INTEGER NOT NULL, $intervals)""")
+            old.execSQL("""CREATE TABLE SavedPlan (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, $intervals)""")
+            old.execSQL("""CREATE TABLE Workout (id TEXT NOT NULL PRIMARY KEY, started INTEGER NOT NULL,
+                position INTEGER NOT NULL, phaseMs INTEGER NOT NULL, activeMs INTEGER NOT NULL,
+                skipped INTEGER NOT NULL, status TEXT NOT NULL, saved INTEGER NOT NULL,
+                prepMs INTEGER NOT NULL, runMs INTEGER, walkMs INTEGER, effort INTEGER, $intervals)""")
+            old.execSQL("INSERT INTO Preferences VALUES (1,1,0,1,1,1,4,300,60,120,6,300)")
+            old.execSQL("INSERT INTO SavedPlan VALUES ('a','Primeros pasos',300,60,120,6,300)")
+            old.execSQL("INSERT INTO Workout VALUES ('w',123,13,300000,1680000,0,'Complete',1,0,360000,720000,3,300,60,120,6,300)")
+            old.version = 2
+        }
+        val upgraded = Room.databaseBuilder(context, LocalDatabase::class.java, file)
+            .addMigrations(upgradeFromTwo).build()
+        try {
+            val source = upgraded.journal()
+            val prefs = source.preferences()!!
+            val plans = source.plans().first()
+            assertNull(prefs.activePlanId)
+            assertEquals("Primeros pasos", prefs.selection(plans)?.name)
+            assertEquals(4, prefs.weeklyGoal)
+            assertFalse(prefs.vibration)
+            assertEquals(3, source.history().first().single().effort)
+            val more = plans + plans.single().copy(id = "b", name = "Domingo")
+            assertNull(prefs.selection(more))
+            assertEquals("Domingo", prefs.copy(activePlanId = "b").selection(more)?.name)
+        } finally {
+            upgraded.close()
+        }
     }
 }

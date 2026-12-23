@@ -22,7 +22,7 @@ data class Backup(val preferences: Preferences, val plans: List<SavedPlan>, val 
         val settings = with(preferences) {
             JSONObject().put("plan", plan.json()).put("voice", voice).put("vibration", vibration)
                 .put("countdown", countdown).put("detailed", detailed).put("duck", duck)
-                .put("weeklyGoal", weeklyGoal)
+                .put("weeklyGoal", weeklyGoal).put("activePlanId", activePlanId)
         }
         val library = JSONArray()
         plans.forEach {
@@ -68,7 +68,8 @@ data class Backup(val preferences: Preferences, val plans: List<SavedPlan>, val 
             val prefs = source.getJSONObject("settings").run {
                 Preferences(1, plan(), getBoolean("voice"), getBoolean("vibration"),
                     getBoolean("countdown"), getBoolean("detailed"), getBoolean("duck"),
-                    getInt("weeklyGoal").also { require(it in 1..7) })
+                    getInt("weeklyGoal").also { require(it in 1..7) },
+                    optString("activePlanId").takeIf { it.length in 1..80 })
             }
             val plans = source.getJSONArray("plans").run {
                 List(length()) { getJSONObject(it).run {
