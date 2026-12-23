@@ -14,7 +14,7 @@ import kotlinx.coroutines.channels.Channel
 class Pasito : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val journal by lazy {
-        Room.databaseBuilder(this, LocalDatabase::class.java, "pasito.db").addMigrations(upgradeFromOne).build().journal()
+        Room.databaseBuilder(this, LocalDatabase::class.java, "pasito.db").addMigrations(upgradeFromOne, upgradeFromTwo).build().journal()
     }
     val plans by lazy { journal.plans() }
     val history by lazy { journal.history() }

@@ -1,6 +1,5 @@
 package app.pasito.intervalos
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,10 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -24,86 +20,102 @@ import java.util.Locale
 
 @Composable
 fun Active(app: Pasito, s: Session) {
+    if (!s.finished) {
+        SessionControls(app, s)
+        return
+    }
     var discard by rememberSaveable { mutableStateOf(false) }
     ScrollPage {
-        if (s.finished) {
-            var effort by rememberSaveable(s.id) { mutableIntStateOf(0) }
-            Tile {
-                Caption(if (s.status == Status.Complete) "SESIÓN COMPLETA" else "SESIÓN PARCIAL", Lime)
-                Text(clock(s.elapsed), fontSize = 46.sp, fontWeight = FontWeight.Bold)
-                Text("Tiempo activo de ${clock(s.plan.total())} previstos.", color = Muted)
-                if (s.skipped) Text("El tiempo de las fases saltadas no se suma al total.", color = Muted)
-                if (s.runMs != null && s.walkMs != null)
-                    Text("Carrera ${timeMs(s.runMs)} · Caminata ${timeMs(s.walkMs)}", color = Mint)
-                HorizontalDivider()
-                Text("¿Cómo te sentiste?", fontWeight = FontWeight.Bold)
-                Text(listOf("Esfuerzo opcional", "Muy suave", "Suave", "Moderado", "Intenso", "Muy intenso")[effort], color = Muted)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    for (level in 1..5) {
-                        FilterChip(selected = level == effort,
-                            onClick = { effort = if (effort == level) 0 else level },
-                            label = { Text("$level") })
-                    }
+        var effort by rememberSaveable(s.id) { mutableIntStateOf(0) }
+        Tile {
+            Caption(if (s.status == Status.Complete) "SESIÓN COMPLETA" else "SESIÓN PARCIAL", Lime)
+            Text(clock(s.elapsed), fontSize = 46.sp, fontWeight = FontWeight.Bold)
+            Text("Tiempo activo de ${clock(s.plan.total())} previstos.", color = Muted)
+            if (s.skipped) Text("El tiempo de las fases saltadas no se suma al total.", color = Muted)
+            if (s.runMs != null && s.walkMs != null)
+                Text("Carrera ${timeMs(s.runMs)} · Caminata ${timeMs(s.walkMs)}", color = Mint)
+            HorizontalDivider()
+            Text("¿Cómo te sentiste?", fontWeight = FontWeight.Bold)
+            Text(listOf("Esfuerzo opcional", "Muy suave", "Suave", "Moderado", "Intenso", "Muy intenso")[effort], color = Muted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (level in 1..5) {
+                    FilterChip(selected = level == effort,
+                        onClick = { effort = if (effort == level) 0 else level },
+                        label = { Text("$level") })
                 }
             }
-            Action("Guardar sesión", !app.saving) { app.resolve(true, effort.takeIf { it > 0 }) }
-            TextButton({ discard = true }, Modifier.fillMaxWidth(), enabled = !app.saving) { Text("Descartar") }
-            if (discard) AlertDialog(
-                onDismissRequest = { discard = false },
-                title = { Text("¿Descartar la sesión?") },
-                text = { Text("Se perderá el registro de este entrenamiento.") },
-                confirmButton = { TextButton({ discard = false; app.resolve(false) }) { Text("Descartar") } },
-                dismissButton = { TextButton({ discard = false }) { Text("Cancelar") } }
-            )
-        } else {
-            val step = s.step
-            val next = s.plan.steps().getOrNull(if (s.preparing) 0 else s.index + 1)
-            val color by animateColorAsState(step.phase.color, label = "Fase")
-            val block = if (s.preparing) "ANTES DE EMPEZAR" else if (step.block > 0) "BLOQUE ${step.block} DE ${s.plan.blocks}"
-                else "FASE ${s.index + 1} DE ${s.plan.steps().size}"
-            if (s.status == Status.Interrupted) Text(
-                "Sesión interrumpida. Puedes reanudar desde el último punto guardado.", color = Lime
-            )
-            BoxWithConstraints(Modifier.align(Alignment.CenterHorizontally)
-                .widthIn(max = 304.dp).fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val width = 11.dp.toPx()
-                    val stroke = Stroke(width = width, cap = StrokeCap.Round)
-                    drawCircle(Panel, size.minDimension / 2 - width / 2, style = stroke)
-                    val fraction = if (s.preparing) s.prepMs / 5000f else 1f - s.inStep / (step.seconds * 1000f)
-                    drawArc(color, -90f, 360f * fraction, false,
-                        topLeft = Offset(width / 2, width / 2),
-                        size = Size(size.width - width, size.height - width), style = stroke)
-                }
-                val fontSize = with(LocalDensity.current) { (maxWidth * 0.21f).toSp() }
+        }
+        Action("Guardar sesión", !app.saving) { app.resolve(true, effort.takeIf { it > 0 }) }
+        TextButton({ discard = true }, Modifier.fillMaxWidth(), enabled = !app.saving) { Text("Descartar") }
+        if (discard) AlertDialog(
+            onDismissRequest = { discard = false },
+            title = { Text("¿Descartar la sesión?") },
+            text = { Text("Se perderá el registro de este entrenamiento.") },
+            confirmButton = { TextButton({ discard = false; app.resolve(false) }) { Text("Descartar") } },
+            dismissButton = { TextButton({ discard = false }) { Text("Cancelar") } }
+        )
+    }
+}
+
+@Composable
+private fun SessionControls(app: Pasito, s: Session) {
+    val step = s.step
+    val steps = s.plan.steps()
+    val next = steps.getOrNull(if (s.preparing) 0 else s.index + 1)
+    val block = when {
+        s.preparing -> "Preparación"
+        step.block > 0 -> "Bloque ${step.block} de ${s.plan.blocks}"
+        else -> "Fase ${s.index + 1} de ${steps.size}"
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val gap = if (maxHeight < 700.dp) 10.dp else 15.dp
+        val diameter = (maxHeight - 330.dp - gap * 5).coerceIn(248.dp, minOf(380.dp, maxWidth).coerceAtLeast(248.dp))
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(gap)) {
+            if (s.status == Status.Interrupted)
+                Text("Sesión interrumpida. Puedes reanudar desde el último punto guardado.", color = Lime)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Contours(if (step.phase == Phase.Run) Mint else step.phase.color, Modifier.matchParentSize())
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(step.phase.title, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        fontSize = 26.sp, color = color, fontWeight = FontWeight.Bold)
-                    Text(clock(s.remaining), Modifier.semantics {
-                        contentDescription = "Quedan ${s.remaining} segundos"
-                    }, fontSize = if (s.remaining >= 3600) fontSize * .7f else fontSize,
-                        fontWeight = FontWeight.Bold, letterSpacing = (-2).sp)
-                    Caption(if (s.running) block else "EN PAUSA")
+                    val chip = RoundedCornerShape(50)
+                    Text(if (s.running) block else "En pausa · $block",
+                        Modifier.background(Color(0xFF14241D), chip).border(1.dp, Muted.copy(alpha = .35f), chip)
+                            .padding(horizontal = 17.dp, vertical = 5.dp),
+                        color = if (s.running) White else Lime, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(7.dp))
+                    PhaseDial(s, Modifier.width(diameter))
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Column {
-                    Caption("ACTIVO")
-                    Text(clock(s.elapsed), fontSize = 19.sp)
-                }
-                Column {
-                    Caption("DESPUÉS")
-                    Text(if (next == null) "Fin" else "${next.phase.title} · ${clock(next.seconds)}", fontSize = 19.sp)
-                }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Metric("Tiempo activo", clock(s.elapsed), White, Modifier.weight(1f), true)
+                Metric("Después", if (next == null) "Fin" else "${next.phase.title} · ${clock(next.seconds)}",
+                    next?.phase?.color ?: Lime, Modifier.weight(1.15f), false)
             }
             if (app.prefs.voice && app.voiceUnavailable)
                 Text("Voz en español no disponible. El cronómetro sigue funcionando.", color = Muted)
             if (s.running) Action("Pausar") { app.pause() }
             else Action("Reanudar", play = true) { app.startOrResume() }
-            OutlinedButton({ app.skip() }, Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                shape = RoundedCornerShape(18.dp)) { Text(if (s.preparing) "Empezar ya" else "Saltar fase", fontSize = 17.sp) }
-            TextButton({ app.finish() }, Modifier.fillMaxWidth()) { Text("Terminar sesión", color = White) }
+            OutlinedButton({ app.skip() }, Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                border = BorderStroke(2.dp, Lime)) {
+                Text(if (s.preparing) "Empezar ya" else "Saltar fase",
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold, color = White)
+            }
+            TextButton({ app.finish() }, Modifier.fillMaxWidth()) {
+                Text("Terminar sesión", color = Muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
+    }
+}
+
+@Composable
+private fun Metric(title: String, value: String, tint: Color, modifier: Modifier, large: Boolean) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(modifier.fillMaxHeight().background(Panel, shape).border(1.dp, Color(0xFF354A41), shape)
+        .padding(horizontal = 12.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.SpaceBetween) {
+        Text(title, color = Muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(value, fontWeight = FontWeight.ExtraBold, fontSize = if (large && value.length < 7) 27.sp else 16.sp,
+            color = tint, lineHeight = 27.sp)
     }
 }
 
@@ -138,7 +150,7 @@ fun History(records: List<Workout>, goal: Int) {
                             }
                         }
                     }
-                    Text("Últimas ${recent.size} · de la más antigua a la más reciente", fontSize = 13.sp, color = Muted)
+                    Text(if (recent.size == 1) "Última sesión" else "Últimas ${recent.size} · de la más antigua a la más reciente", fontSize = 13.sp, color = Muted)
                 }
             }
             items(records, key = { it.id }) { RecordCard(it) }

@@ -17,7 +17,8 @@ data class Preferences(
     val countdown: Boolean = true,
     val detailed: Boolean = true,
     val duck: Boolean = true,
-    val weeklyGoal: Int = 3
+    val weeklyGoal: Int = 3,
+    val activePlanId: String? = null
 )
 
 @Entity
@@ -76,7 +77,7 @@ interface Journal {
     suspend fun discard(id: String)
 }
 
-@Database(entities = [Preferences::class, Workout::class, SavedPlan::class], version = 2, exportSchema = false)
+@Database(entities = [Preferences::class, Workout::class, SavedPlan::class], version = 3, exportSchema = false)
 abstract class LocalDatabase : RoomDatabase() {
     abstract fun journal(): Journal
 }
@@ -97,5 +98,11 @@ val upgradeFromOne = object : Migration(1, 2) {
         // La versión 1 no registraba la distribución de tiempo si se saltaron fases.
         db.execSQL("""UPDATE Workout SET runMs = run * blocks * 1000,
             walkMs = walk * blocks * 1000 WHERE status = 'Complete'""")
+    }
+}
+
+val upgradeFromTwo = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Preferences ADD COLUMN activePlanId TEXT")
     }
 }

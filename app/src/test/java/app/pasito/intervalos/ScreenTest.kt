@@ -31,6 +31,37 @@ class ScreenTest {
         }
     }
 
+    @Test fun firstStepsWorkout() {
+        val app = ui.activity.application as Pasito
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        ui.waitUntil(10000) { ui.onAllNodesWithText("Inicio").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Plan").performClick()
+        capture("plan")
+        ui.onNodeWithText("Elegir plan · Mis planes").performClick()
+        ui.onNodeWithText("Primeros pasos").performClick()
+        ui.onNodeWithText("Guardar plan").performScrollTo().performClick()
+        ui.onNodeWithText("Primeros pasos").assertIsDisplayed()
+        ui.onNodeWithText("28:00").assertIsDisplayed()
+        ui.onNodeWithText("0 de 3 sesiones").assertIsDisplayed()
+        capture("primeros-pasos")
+        ui.onNodeWithText("Iniciar entrenamiento").performClick()
+        ui.onNodeWithText("Empezar ya").performClick()
+        ui.runOnIdle {
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(858000))
+            app.tick()
+        }
+        ui.onNodeWithText("Bloque 4 de 6").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Quedan 42 segundos").assertIsDisplayed()
+        ui.onNodeWithText("14:18").assertIsDisplayed()
+        ui.onNodeWithText("Caminar · 02:00").assertIsDisplayed()
+        capture("carrera")
+        ui.onNodeWithText("Saltar fase").performClick()
+        ui.onNodeWithText("Caminar").assertIsDisplayed()
+        capture("caminata")
+        ui.onNodeWithText("Pausar").performClick()
+        ui.onNodeWithText("En pausa · Bloque 4 de 6").assertIsDisplayed()
+    }
+
     @Test fun editStartPauseAndSave() {
         val app = ui.activity.application as Pasito
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
